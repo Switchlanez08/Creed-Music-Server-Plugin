@@ -1,0 +1,15 @@
+name: "Creed Music Server Plugin"
+guid: "91f0201d-ee44-4521-af24-9498f11b2941"
+version: "1.0.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+overview: "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics and motion covers"
+description: "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, Last.fm TopTracks and Popular track tags, mood tags from file metadata, TTML lyrics and motion covers."
+category: "Metadata"
+owner: "Switchlanez08"
+imageUrl: "https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/Jellyfin.Plugin.CreedMusic/thumb.png"
+artifacts:
+  - "Jellyfin.Plugin.CreedMusic.dll"
+  - "TagLibSharp.dll"
+changelog: |-
+  Initial release

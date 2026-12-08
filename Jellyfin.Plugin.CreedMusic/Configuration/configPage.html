@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Creed Music Server Plugin</title>
+</head>
+<body>
+<div id="CreedMusicConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="CreedMusicForm">
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>Apple Music metadata</h3></legend>
+                <div class="fieldDescription" style="margin-bottom:1em">To fill in or overwrite album descriptions in bulk, run "Fetch missing album descriptions" or "Rescan and replace all album descriptions" under Dashboard &gt; Scheduled Tasks &gt; Creed Music Server Plugin.</div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Storefront">Apple Music storefront (country code)</label>
+                    <input id="Storefront" name="Storefront" type="text" is="emby-input" />
+                    <div class="fieldDescription">Two-letter code, e.g. us, gb, za.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="FallbackStorefronts">Fallback storefronts for albums</label>
+                    <input id="FallbackStorefronts" name="FallbackStorefronts" type="text" is="emby-input" />
+                    <div class="fieldDescription">Comma-separated country codes tried in order when an album is not found in the storefront above, e.g. gb,za. Leave blank to disable.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="TopTracksCount">Top tracks to tag per artist</label>
+                    <input id="TopTracksCount" name="TopTracksCount" type="number" min="1" is="emby-input" />
+                    <div class="fieldDescription">Tags tracks TopTracks:1, TopTracks:2 ... ranking the artist's songs in your library by Last.fm play counts (needs the Last.fm API key below).</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="CacheHours">Cache top-track lists for (hours)</label>
+                    <input id="CacheHours" name="CacheHours" type="number" min="1" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MinRequestIntervalMs">Minimum delay between Apple requests (ms)</label>
+                    <input id="MinRequestIntervalMs" name="MinRequestIntervalMs" type="number" min="0" is="emby-input" />
+                    <div class="fieldDescription">Apple rate-limits its search API; keep this around 3000 or higher.</div>
+                </div>
+                <label class="checkboxContainer">
+                    <input id="TagArtistFacts" type="checkbox" is="emby-checkbox" />
+                    <span>Add From / Born / Formed tags to artists</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="DebugDumpPages" type="checkbox" is="emby-checkbox" />
+                    <span>Save fetched Apple Music pages for troubleshooting</span>
+                </label>
+                </fieldset>
+
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>iTunes advisory (explicit ratings)</h3></legend>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="ExplicitRating">Parental Rating for explicit tracks</label>
+                    <input id="ExplicitRating" name="ExplicitRating" type="text" is="emby-input" />
+                    <div class="fieldDescription">Use a rating Jellyfin ranks (e.g. R or TV-MA) if you want parental-control limits to apply.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="CleanRating">Parental Rating for clean tracks</label>
+                    <input id="CleanRating" name="CleanRating" type="text" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="AlbumExplicitRating">Parental Rating for albums containing an explicit track</label>
+                    <input id="AlbumExplicitRating" name="AlbumExplicitRating" type="text" is="emby-input" />
+                </div>
+                <label class="checkboxContainer">
+                    <input id="RollUpToAlbums" type="checkbox" is="emby-checkbox" />
+                    <span>Mark albums that contain an explicit track</span>
+                </label>
+                </fieldset>
+
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>Last.fm popular tracks</h3></legend>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">Last.fm API key</label>
+                    <input id="LastFmApiKey" name="LastFmApiKey" type="text" is="emby-input" />
+                    <div class="fieldDescription">Create one at last.fm/api/account/create</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmTagName">Tag name</label>
+                    <input id="LastFmTagName" name="LastFmTagName" type="text" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmTopCount">Tracks to tag per album</label>
+                    <input id="LastFmTopCount" name="LastFmTopCount" type="number" min="1" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmMinTracksInAlbum">Skip albums with fewer tracks than</label>
+                    <input id="LastFmMinTracksInAlbum" name="LastFmMinTracksInAlbum" type="number" min="1" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmMinPlayCount">Minimum Last.fm play count</label>
+                    <input id="LastFmMinPlayCount" name="LastFmMinPlayCount" type="number" min="0" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmRequestDelayMs">Delay between Last.fm requests (ms)</label>
+                    <input id="LastFmRequestDelayMs" name="LastFmRequestDelayMs" type="number" min="0" is="emby-input" />
+                </div>
+                <label class="checkboxContainer">
+                    <input id="LastFmRemoveStaleTags" type="checkbox" is="emby-checkbox" />
+                    <span>Remove the tag from tracks that drop out of the top N</span>
+                </label>
+                </fieldset>
+
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>Essential albums</h3></legend>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="EssentialAlbumTag">Tag name</label>
+                    <input id="EssentialAlbumTag" name="EssentialAlbumTag" type="text" is="emby-input" />
+                    <div class="fieldDescription">Added to albums on the artist's Apple Music "Essential Albums" shelf. Run "Tag Apple Music essential albums" under Dashboard &gt; Scheduled Tasks &gt; Creed Music Server Plugin.</div>
+                </div>
+                </fieldset>
+
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>Mood tags</h3></legend>
+                <div class="fieldDescription" style="margin-bottom:1em">Reads the Mood tag from each song file and adds a Jellyfin tag such as Mood:Relax. Runs on every scan/refresh; to tag existing songs now, run "Tag moods from file metadata" under Dashboard &gt; Scheduled Tasks &gt; Creed Music Server Plugin.</div>
+                <label class="checkboxContainer">
+                    <input id="TagMoods" type="checkbox" is="emby-checkbox" />
+                    <span>Tag songs with their mood</span>
+                </label>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MoodTagPrefix">Tag prefix</label>
+                    <input id="MoodTagPrefix" name="MoodTagPrefix" type="text" is="emby-input" />
+                    <div class="fieldDescription">Put in front of each mood, e.g. "Mood:" gives Mood:Relax.</div>
+                </div>
+                <label class="checkboxContainer">
+                    <input id="MoodRemoveStale" type="checkbox" is="emby-checkbox" />
+                    <span>Remove Mood tags that are no longer in the file</span>
+                </label>
+                </fieldset>
+
+                <div>
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        var pluginId = '91f0201d-ee44-4521-af24-9498f11b2941';
+        var page = document.querySelector('#CreedMusicConfigPage');
+        var textFields = ['Storefront', 'FallbackStorefronts', 'ExplicitRating', 'CleanRating', 'AlbumExplicitRating', 'LastFmApiKey', 'LastFmTagName', 'MoodTagPrefix', 'EssentialAlbumTag'];
+        var numberFields = ['TopTracksCount', 'CacheHours', 'MinRequestIntervalMs', 'LastFmTopCount', 'LastFmMinTracksInAlbum', 'LastFmMinPlayCount', 'LastFmRequestDelayMs'];
+        var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale'];
+
+        page.addEventListener('pageshow', function () {
+            Dashboard.showLoadingMsg();
+            ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                textFields.forEach(function (n) { page.querySelector('#' + n).value = c[n] || ''; });
+                numberFields.forEach(function (n) { page.querySelector('#' + n).value = c[n]; });
+                boolFields.forEach(function (n) { page.querySelector('#' + n).checked = !!c[n]; });
+                Dashboard.hideLoadingMsg();
+            });
+        });
+
+        page.querySelector('#CreedMusicForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            Dashboard.showLoadingMsg();
+            ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                textFields.forEach(function (n) {
+                    var v = page.querySelector('#' + n).value.trim();
+                    // Only the API key and fallback list may be blank; everything else keeps its current value if emptied.
+                    if (v !== '' || n === 'LastFmApiKey' || n === 'FallbackStorefronts') { c[n] = v; }
+                });
+                numberFields.forEach(function (n) {
+                    var v = parseInt(page.querySelector('#' + n).value, 10);
+                    if (!isNaN(v)) { c[n] = v; }
+                });
+                boolFields.forEach(function (n) { c[n] = page.querySelector('#' + n).checked; });
+                ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
+            });
+            return false;
+        });
+    </script>
+</div>
+</body>
+</html>

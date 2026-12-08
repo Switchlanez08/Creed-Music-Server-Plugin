@@ -1,0 +1,15 @@
+{
+  "category": "Metadata",
+  "guid": "91f0201d-ee44-4521-af24-9498f11b2941",
+  "name": "Creed Music Server Plugin",
+  "description": "Apple Music metadata (bios, album descriptions, music videos, TopTracks and From/Born tags), iTunes advisory to Parental Rating, Last.fm Popular track tags, TTML lyrics and motion covers.",
+  "overview": "Apple Music metadata, explicit ratings, popular-track tags, TTML lyrics and motion covers",
+  "imagePath": "thumb.png",
+  "owner": "Switchlanez08",
+  "targetAbi": "12.0.0.0",
+  "timestamp": "2026-11-28T00:00:00Z",
+  "version": "1.0.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": []
+}
