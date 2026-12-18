@@ -5,7 +5,7 @@
     <title>Creed Music Server Plugin</title>
 </head>
 <body>
-<div id="CreedMusicConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+<div id="CreedMusicConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select">
     <div data-role="content">
         <div class="content-primary">
             <form id="CreedMusicForm">
@@ -154,6 +154,30 @@
                 </label>
                 </fieldset>
 
+                <fieldset class="verticalSection-extrabottompadding">
+                    <legend><h3>Wrapped</h3></legend>
+                <div class="fieldDescription" style="margin-bottom:1em">Year-in-music stats for the Creed Music app, served at /CreedMusic/Wrapped/{userId}. Combined merges every source that is set up and counts a song played within 3 minutes in two sources once.</div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="WrappedDefaultSource">Default source</label>
+                    <select id="WrappedDefaultSource" name="WrappedDefaultSource" is="emby-select">
+                        <option value="Combined">Combined (all configured sources)</option>
+                        <option value="PlaybackReporting">Playback Reporting plugin database</option>
+                        <option value="ListenBrainz">ListenBrainz</option>
+                        <option value="LastFm">Last.fm</option>
+                        <option value="JellyfinUserData">Jellyfin play counts only</option>
+                    </select>
+                </div>
+                <label class="checkboxContainer">
+                    <input id="WrappedPlaybackReportingUsesUtc" type="checkbox" is="emby-checkbox" />
+                    <span>Playback Reporting stores times in UTC</span>
+                </label>
+                <div class="fieldDescription" style="margin-bottom:1em">Leave off unless Combined shows plays doubled up (timestamps hours apart).</div>
+                <h4>User accounts</h4>
+                <div class="fieldDescription" style="margin-bottom:1em">Link each Jellyfin user to their ListenBrainz and/or Last.fm account. Last.fm also needs the API key above. Users without a mapping still get Playback Reporting and Jellyfin data.</div>
+                <div id="WrappedMappings"></div>
+                <button is="emby-button" type="button" class="raised" id="WrappedAddMapping"><span>Add user</span></button>
+                </fieldset>
+
                 <div>
                     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
                 </div>
@@ -165,12 +189,55 @@
         var page = document.querySelector('#CreedMusicConfigPage');
         var textFields = ['Storefront', 'FallbackStorefronts', 'ExplicitRating', 'CleanRating', 'AlbumExplicitRating', 'LastFmApiKey', 'LastFmTagName', 'MoodTagPrefix', 'EssentialAlbumTag'];
         var numberFields = ['TopTracksCount', 'CacheHours', 'MinRequestIntervalMs', 'LastFmTopCount', 'LastFmMinTracksInAlbum', 'LastFmMinPlayCount', 'LastFmRequestDelayMs'];
-        var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale'];
-        var selectFields = ['PopularityPrimarySource', 'PopularityFallback1', 'PopularityFallback2'];
+        var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale', 'WrappedPlaybackReportingUsesUtc'];
+        var selectFields = ['PopularityPrimarySource', 'PopularityFallback1', 'PopularityFallback2', 'WrappedDefaultSource'];
+
+
+        var wrappedUsers = [];
+        var mappingBox = page.querySelector('#WrappedMappings');
+
+        function esc(v) { return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+        function addMappingRow(m) {
+            var row = document.createElement('div');
+            row.className = 'wrappedRow';
+            row.style.cssText = 'border:1px solid rgba(128,128,128,.3);border-radius:6px;padding:.8em;margin-bottom:.8em';
+            var opts = wrappedUsers.map(function (u) {
+                var sel = m && m.JellyfinUserId && m.JellyfinUserId.replace(/-/g, '').toLowerCase() === u.Id.replace(/-/g, '').toLowerCase() ? ' selected' : '';
+                return '<option value="' + u.Id + '"' + sel + '>' + esc(u.Name) + '</option>';
+            }).join('');
+            row.innerHTML =
+                '<div class="selectContainer"><label class="selectLabel">Jellyfin user</label><select class="wUser" is="emby-select">' + opts + '</select></div>' +
+                '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">ListenBrainz username</label><input class="wLb" type="text" is="emby-input" value="' + esc(m && m.ListenBrainzUsername) + '" /></div>' +
+                '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">ListenBrainz token (only for private profiles)</label><input class="wLbTok" type="password" is="emby-input" value="' + esc(m && m.ListenBrainzToken) + '" /></div>' +
+                '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">Last.fm username</label><input class="wLf" type="text" is="emby-input" value="' + esc(m && m.LastFmUsername) + '" /></div>' +
+                '<button is="emby-button" type="button" class="raised wRemove"><span>Remove</span></button>';
+            row.querySelector('.wRemove').addEventListener('click', function () { row.remove(); });
+            mappingBox.appendChild(row);
+        }
+
+        function readMappings() {
+            var out = [];
+            mappingBox.querySelectorAll('.wrappedRow').forEach(function (row) {
+                out.push({
+                    JellyfinUserId: row.querySelector('.wUser').value,
+                    ListenBrainzUsername: row.querySelector('.wLb').value.trim(),
+                    ListenBrainzToken: row.querySelector('.wLbTok').value.trim(),
+                    LastFmUsername: row.querySelector('.wLf').value.trim()
+                });
+            });
+            return out;
+        }
+
+        page.querySelector('#WrappedAddMapping').addEventListener('click', function () { addMappingRow(null); });
 
         page.addEventListener('pageshow', function () {
             Dashboard.showLoadingMsg();
-            ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+            Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(function (r) {
+                var c = r[0];
+                wrappedUsers = r[1] || [];
+                mappingBox.innerHTML = '';
+                (c.WrappedUserMappings || []).forEach(addMappingRow);
                 textFields.forEach(function (n) { page.querySelector('#' + n).value = c[n] || ''; });
                 numberFields.forEach(function (n) { page.querySelector('#' + n).value = c[n]; });
                 boolFields.forEach(function (n) { page.querySelector('#' + n).checked = !!c[n]; });
@@ -194,6 +261,7 @@
                 });
                 boolFields.forEach(function (n) { c[n] = page.querySelector('#' + n).checked; });
                 selectFields.forEach(function (n) { c[n] = page.querySelector('#' + n).value; });
+                c.WrappedUserMappings = readMappings();
                 ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
             });
             return false;

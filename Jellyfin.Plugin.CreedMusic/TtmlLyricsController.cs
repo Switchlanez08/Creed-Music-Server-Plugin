@@ -24,7 +24,7 @@ public class TtmlLyricsController : ControllerBase
     [HttpGet("{itemId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult GetTtmlLyrics([FromRoute] Guid itemId)
+    public async Task<IActionResult> GetTtmlLyrics([FromRoute] Guid itemId)
     {
         var item = _libraryManager.GetItemById(itemId);
         if (item == null || string.IsNullOrEmpty(item.Path))
@@ -38,7 +38,7 @@ public class TtmlLyricsController : ControllerBase
             return NotFound();
         }
 
-        var content = System.IO.File.ReadAllText(ttmlPath);
+        var content = await System.IO.File.ReadAllTextAsync(ttmlPath, HttpContext.RequestAborted).ConfigureAwait(false);
         return Content(content, MediaTypeNames.Text.Xml);
     }
 }

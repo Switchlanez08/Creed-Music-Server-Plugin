@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.CreedMusic;
 
 /// <summary>
-/// Dashboard > Scheduled Tasks > "Tag top tracks (Last.fm)". Re-ranks every artist's top tracks,
+/// Dashboard > Scheduled Tasks > "Tag artist top tracks". Re-ranks every artist's top tracks,
 /// replacing old TopTracks:* tags. Artists with no Last.fm play counts are left untouched.
 /// </summary>
 public class TopTracksTask : IScheduledTask

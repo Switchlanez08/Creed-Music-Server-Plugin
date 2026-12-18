@@ -25,7 +25,7 @@ public class ArtistFactsTagger : ICustomMetadataProvider<MusicArtist>
 
     public async Task<ItemUpdateType> FetchAsync(MusicArtist item, MetadataRefreshOptions options, CancellationToken cancellationToken)
     {
-        _log.LogInformation("AppleMusicMeta: artist facts provider called for \"{Artist}\" (replace all: {Replace})", item.Name, options.ReplaceAllMetadata);
+        _log.LogDebug("AppleMusicMeta: artist facts provider called for \"{Artist}\" (replace all: {Replace})", item.Name, options.ReplaceAllMetadata);
 
         if (!Plugin.Config.TagArtistFacts || item.LockedFields.Contains(MetadataField.Tags))
         {

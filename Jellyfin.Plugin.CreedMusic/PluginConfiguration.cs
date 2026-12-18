@@ -118,4 +118,38 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Tag added to albums on the artist's Apple Music "Essential Albums" shelf.</summary>
     public string EssentialAlbumTag { get; set; } = "Essential";
+
+    // ---------------------------------------------------------------- Wrapped
+
+    /// <summary>Which data source Wrapped uses when the request doesn't say.</summary>
+    public WrappedSourceMode WrappedDefaultSource { get; set; } = WrappedSourceMode.Combined;
+
+    /// <summary>
+    /// True if the Playback Reporting database stores DateCreated in UTC. Leave false (server local time)
+    /// unless Combined mode shows plays doubled up because timestamps are hours apart.
+    /// </summary>
+    public bool WrappedPlaybackReportingUsesUtc { get; set; } = false;
+
+    /// <summary>Per-user ListenBrainz / Last.fm accounts used by Wrapped.</summary>
+    public List<WrappedUserMapping> WrappedUserMappings { get; set; } = new();
+}
+
+public enum WrappedSourceMode
+{
+    Combined,
+    PlaybackReporting,
+    ListenBrainz,
+    LastFm,
+    JellyfinUserData
+}
+
+public class WrappedUserMapping
+{
+    public string JellyfinUserId { get; set; } = string.Empty;
+
+    public string ListenBrainzUsername { get; set; } = string.Empty;
+
+    public string ListenBrainzToken { get; set; } = string.Empty;
+
+    public string LastFmUsername { get; set; } = string.Empty;
 }

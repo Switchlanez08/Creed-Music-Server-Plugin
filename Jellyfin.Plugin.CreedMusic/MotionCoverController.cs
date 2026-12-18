@@ -54,6 +54,12 @@ public class MotionCoverController : ControllerBase
                         continue;
                     }
 
+                    // Artist names are untrusted text; never let one escape the library folder.
+                    if (string.IsNullOrWhiteSpace(artist.Name) || artist.Name != Path.GetFileName(artist.Name) || artist.Name is "." or "..")
+                    {
+                        break;
+                    }
+
                     var candidateDir = Path.Combine(root.Path, artist.Name);
                     var artistMp4 = Path.Combine(candidateDir, "folder.mp4");
                     if (System.IO.File.Exists(artistMp4))
@@ -85,7 +91,8 @@ public class MotionCoverController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, ex.ToString());
+            _ = ex;
+            return StatusCode(500);
         }
     }
 }

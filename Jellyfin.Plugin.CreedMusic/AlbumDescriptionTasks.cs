@@ -85,9 +85,11 @@ public abstract class AlbumDescriptionTaskBase : IScheduledTask
                 {
                     var changed = !string.Equals(album.Overview, text, StringComparison.Ordinal);
                     album.Overview = text;
-                    if (result.Item!.ProviderIds.TryGetValue(AppleAlbumProvider.ProviderKey, out var appleId))
+                    if (result.Item!.ProviderIds.TryGetValue(AppleAlbumProvider.ProviderKey, out var appleId)
+                        && !string.Equals(album.GetProviderId(AppleAlbumProvider.ProviderKey), appleId, StringComparison.Ordinal))
                     {
                         album.SetProviderId(AppleAlbumProvider.ProviderKey, appleId);
+                        changed = true;
                     }
 
                     if (changed)

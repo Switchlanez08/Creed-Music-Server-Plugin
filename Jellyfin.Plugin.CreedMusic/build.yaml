@@ -1,6 +1,6 @@
 name: "Creed Music Server Plugin"
 guid: "91f0201d-ee44-4521-af24-9498f11b2941"
-version: "1.0.0.0"
+version: "1.1.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics and motion covers"
@@ -12,4 +12,4 @@ artifacts:
   - "Jellyfin.Plugin.CreedMusic.dll"
   - "TagLibSharp.dll"
 changelog: |-
-  Initial release
+  Multi-provider popular-track tags (Deezer, ListenBrainz, Last.fm), stricter artist/album matching, Last.fm provider fix, security hardening of the motion-cover endpoint

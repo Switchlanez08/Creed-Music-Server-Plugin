@@ -25,4 +25,4 @@ jobs:
         with:
           build-file: build.yaml
           manifest-file: manifest.json
-          release-name: v${{ github.ref_name }}
+          release-name: ${{ github.ref_name }}

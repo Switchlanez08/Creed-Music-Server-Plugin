@@ -29,8 +29,8 @@ public class ArtistFactsService
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         client.DefaultRequestHeaders.UserAgent.Clear();
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Jellyfin.Plugin.CreedMusic", "1.0.0"));
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com)"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Jellyfin.Plugin.CreedMusic", "1.1.0"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com/Switchlanez08/Creed-Music-Server-Plugin)"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return client;
     }
@@ -186,7 +186,7 @@ public class ArtistFactsService
                 }
             }
 
-            var escapedName = Uri.EscapeDataString(name.Trim());
+            var escapedName = Uri.EscapeDataString(name.Trim().Replace("\\", "\\\\").Replace("\"", "\\\""));
             var searchUrl = $"https://musicbrainz.org/ws/2/artist/?query=artist:%22{escapedName}%22&limit=5&fmt=json";
             json = await FetchMusicBrainzJsonAsync(searchUrl, ct).ConfigureAwait(false);
             if (json is null)
@@ -211,7 +211,6 @@ public class ArtistFactsService
                     break;
                 }
 
-                bestMatch ??= candidate;
             }
 
             return bestMatch.HasValue ? ParseMusicBrainzArtistElement(bestMatch.Value) : null;

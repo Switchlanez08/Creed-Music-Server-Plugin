@@ -16,6 +16,9 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LastFmClient>();
         serviceCollection.AddSingleton<IPopularityProvider, DeezerPopularityProvider>();
         serviceCollection.AddSingleton<IPopularityProvider, ListenBrainzPopularityProvider>();
+        serviceCollection.AddSingleton<IPopularityProvider, LastFmPopularityProvider>();
         serviceCollection.AddSingleton<PopularityFallbackService>();
+        serviceCollection.AddSingleton<WrappedSources>();
+        serviceCollection.AddSingleton<WrappedService>();
     }
 }
