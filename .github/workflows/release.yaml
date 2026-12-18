@@ -1,0 +1,66 @@
+name: Build and release plugin
+
+# Push a tag like v1.2.0 to build the plugin, publish a GitHub release
+# with the zip, and add the new version to manifest.json.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Work out the 4-part version from the tag
+        id: ver
+        run: |
+          SEMVER="${GITHUB_REF_NAME#v}"
+          IFS=. read -ra P <<< "$SEMVER"
+          while [ ${#P[@]} -lt 4 ]; do P+=(0); done
+          echo "version=${P[0]}.${P[1]}.${P[2]}.${P[3]}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: >
+          dotnet publish Jellyfin.Plugin.CreedMusic/Jellyfin.Plugin.CreedMusic.csproj
+          -c Release -o out
+          -p:Version=${{ steps.ver.outputs.version }}
+          -p:AssemblyVersion=${{ steps.ver.outputs.version }}
+          -p:FileVersion=${{ steps.ver.outputs.version }}
+
+      - name: Package zip and update manifest.json
+        run: |
+          pip install pyyaml
+          python .github/scripts/release.py "${{ steps.ver.outputs.version }}" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "Creed Music Server Plugin $GITHUB_REF_NAME" \
+            --notes-file release-notes.md
+
+      - name: Commit manifest.json to the default branch
+        run: |
+          cp manifest.json /tmp/manifest.json
+          git fetch origin master
+          git checkout -f master
+          cp /tmp/manifest.json manifest.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Add ${GITHUB_REF_NAME} to manifest.json" || echo "manifest unchanged"
+          git push origin master
