@@ -12,19 +12,25 @@ namespace Jellyfin.Plugin.CreedMusic;
 public class PopularTagTask : IScheduledTask
 {
     private readonly ILibraryManager _library;
+    private readonly PopularityFallbackService _popularity;
     private readonly LastFmClient _lastFm;
     private readonly ILogger<PopularTagTask> _logger;
 
-    public PopularTagTask(ILibraryManager library, LastFmClient lastFm, ILogger<PopularTagTask> logger)
+    public PopularTagTask(
+        ILibraryManager library,
+        PopularityFallbackService popularity,
+        LastFmClient lastFm,
+        ILogger<PopularTagTask> logger)
     {
         _library = library;
+        _popularity = popularity;
         _lastFm = lastFm;
         _logger = logger;
     }
 
-    public string Name => "Tag popular tracks from Last.fm";
+    public string Name => "Tag album popular tracks";
     public string Key => "CreedMusicLastFmPopular";
-    public string Description => "Fetches Last.fm play counts and tags the top tracks of each album.";
+    public string Description => "Tags the top tracks of each album as Popular using Deezer, ListenBrainz, or optional Last.fm fallback.";
     public string Category => "Creed Music Server Plugin";
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
@@ -40,11 +46,6 @@ public class PopularTagTask : IScheduledTask
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
     {
         var cfg = Plugin.Config;
-        if (string.IsNullOrWhiteSpace(cfg.LastFmApiKey))
-        {
-            _logger.LogWarning("Creed Music: no Last.fm API key configured, skipping the popular-tracks task.");
-            return;
-        }
 
         var tag = string.IsNullOrWhiteSpace(cfg.LastFmTagName) ? "Popular" : cfg.LastFmTagName.Trim();
         var topCount = Math.Max(1, cfg.LastFmTopCount);
@@ -97,25 +98,63 @@ public class PopularTagTask : IScheduledTask
             return;
         }
 
+        var albumArtist = tracks
+            .Select(t => t.AlbumArtists.FirstOrDefault() ?? t.Artists.FirstOrDefault())
+            .FirstOrDefault(a => !string.IsNullOrWhiteSpace(a)) ?? string.Empty;
+
+        var mbids = tracks
+            .Select(t => t.TryGetProviderId(MetadataProvider.MusicBrainzTrack, out var id) ? id : null)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .ToList();
+
         var counts = new List<(Audio Track, long Plays)>();
-        foreach (var track in tracks)
+
+        // Try configured providers (Deezer / ListenBrainz) first
+        var (source, results) = await _popularity
+            .GetAlbumTrackPopularityAsync(albumArtist, album.Name, mbids, ct)
+            .ConfigureAwait(false);
+
+        if (source != PopularitySource.None && results.Count > 0)
         {
-            ct.ThrowIfCancellationRequested();
-
-            var artist = track.Artists.FirstOrDefault() ?? track.AlbumArtists.FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(artist))
+            foreach (var track in tracks)
             {
-                continue;
-            }
+                track.TryGetProviderId(MetadataProvider.MusicBrainzTrack, out var mbid);
+                var normalizedTitle = TextUtil.Normalize(track.Name);
 
-            track.TryGetProviderId(MediaBrowser.Model.Entities.MetadataProvider.MusicBrainzTrack, out var mbid);
-            var plays = await _lastFm.GetPlayCountAsync(cfg.LastFmApiKey, artist, track.Name, mbid, ct).ConfigureAwait(false);
-            if (plays.HasValue)
+                var match = results.FirstOrDefault(r =>
+                    (!string.IsNullOrWhiteSpace(mbid) && string.Equals(r.RecordingMbid, mbid, StringComparison.OrdinalIgnoreCase))
+                    || (normalizedTitle.Length > 0 && TextUtil.Normalize(r.Title) == normalizedTitle));
+
+                if (match is not null)
+                {
+                    counts.Add((track, match.Score));
+                }
+            }
+        }
+
+        // Fall back to per-track Last.fm only if primary providers returned nothing and an API key is set
+        if (counts.Count == 0 && !string.IsNullOrWhiteSpace(cfg.LastFmApiKey))
+        {
+            foreach (var track in tracks)
             {
-                counts.Add((track, plays.Value));
-            }
+                ct.ThrowIfCancellationRequested();
 
-            await Task.Delay(Math.Max(0, cfg.LastFmRequestDelayMs), ct).ConfigureAwait(false);
+                var artist = track.Artists.FirstOrDefault() ?? track.AlbumArtists.FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(artist))
+                {
+                    continue;
+                }
+
+                track.TryGetProviderId(MetadataProvider.MusicBrainzTrack, out var mbid);
+                var plays = await _lastFm.GetPlayCountAsync(cfg.LastFmApiKey, artist, track.Name, mbid, ct).ConfigureAwait(false);
+                if (plays.HasValue)
+                {
+                    counts.Add((track, plays.Value));
+                }
+
+                await Task.Delay(Math.Max(0, cfg.LastFmRequestDelayMs), ct).ConfigureAwait(false);
+            }
         }
 
         if (counts.Count == 0)

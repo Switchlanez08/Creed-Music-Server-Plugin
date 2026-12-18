@@ -25,7 +25,7 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TopTracksCount">Top tracks to tag per artist</label>
                     <input id="TopTracksCount" name="TopTracksCount" type="number" min="1" is="emby-input" />
-                    <div class="fieldDescription">Tags tracks TopTracks:1, TopTracks:2 ... ranking the artist's songs in your library by Last.fm play counts (needs the Last.fm API key below).</div>
+                    <div class="fieldDescription">Tags tracks TopTracks:1, TopTracks:2 ... ranking the artist's songs in your library using the popularity providers below.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="CacheHours">Cache top-track lists for (hours)</label>
@@ -68,11 +68,38 @@
                 </fieldset>
 
                 <fieldset class="verticalSection-extrabottompadding">
-                    <legend><h3>Last.fm popular tracks</h3></legend>
+                    <legend><h3>Track popularity providers (TopTracks:N &amp; Popular)</h3></legend>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="PopularityPrimarySource">Primary source</label>
+                    <select id="PopularityPrimarySource" name="PopularityPrimarySource" is="emby-select">
+                        <option value="Deezer">Deezer (free, no key)</option>
+                        <option value="ListenBrainz">ListenBrainz (free, no key)</option>
+                        <option value="LastFm">Last.fm</option>
+                        <option value="None">None</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="PopularityFallback1">Fallback 1</label>
+                    <select id="PopularityFallback1" name="PopularityFallback1" is="emby-select">
+                        <option value="ListenBrainz">ListenBrainz (free, no key)</option>
+                        <option value="Deezer">Deezer (free, no key)</option>
+                        <option value="LastFm">Last.fm</option>
+                        <option value="None">None</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="PopularityFallback2">Fallback 2</label>
+                    <select id="PopularityFallback2" name="PopularityFallback2" is="emby-select">
+                        <option value="LastFm">Last.fm</option>
+                        <option value="Deezer">Deezer (free, no key)</option>
+                        <option value="ListenBrainz">ListenBrainz (free, no key)</option>
+                        <option value="None">None</option>
+                    </select>
+                </div>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">Last.fm API key</label>
+                    <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">Last.fm API key (optional)</label>
                     <input id="LastFmApiKey" name="LastFmApiKey" type="text" is="emby-input" />
-                    <div class="fieldDescription">Create one at last.fm/api/account/create</div>
+                    <div class="fieldDescription">Optional. Automatically skipped if left blank. Create one at last.fm/api/account/create</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="LastFmTagName">Tag name</label>
@@ -139,6 +166,7 @@
         var textFields = ['Storefront', 'FallbackStorefronts', 'ExplicitRating', 'CleanRating', 'AlbumExplicitRating', 'LastFmApiKey', 'LastFmTagName', 'MoodTagPrefix', 'EssentialAlbumTag'];
         var numberFields = ['TopTracksCount', 'CacheHours', 'MinRequestIntervalMs', 'LastFmTopCount', 'LastFmMinTracksInAlbum', 'LastFmMinPlayCount', 'LastFmRequestDelayMs'];
         var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale'];
+        var selectFields = ['PopularityPrimarySource', 'PopularityFallback1', 'PopularityFallback2'];
 
         page.addEventListener('pageshow', function () {
             Dashboard.showLoadingMsg();
@@ -146,6 +174,7 @@
                 textFields.forEach(function (n) { page.querySelector('#' + n).value = c[n] || ''; });
                 numberFields.forEach(function (n) { page.querySelector('#' + n).value = c[n]; });
                 boolFields.forEach(function (n) { page.querySelector('#' + n).checked = !!c[n]; });
+                selectFields.forEach(function (n) { if (c[n]) { page.querySelector('#' + n).value = c[n]; } });
                 Dashboard.hideLoadingMsg();
             });
         });
@@ -164,6 +193,7 @@
                     if (!isNaN(v)) { c[n] = v; }
                 });
                 boolFields.forEach(function (n) { c[n] = page.querySelector('#' + n).checked; });
+                selectFields.forEach(function (n) { c[n] = page.querySelector('#' + n).value; });
                 ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
             });
             return false;

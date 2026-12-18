@@ -94,6 +94,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Remove the tag from tracks that are no longer in the top N.</summary>
     public bool LastFmRemoveStaleTags { get; set; } = true;
 
+    /// <summary>Primary popularity source for TopTracks:N and album Popular tags.</summary>
+    public PopularitySource PopularityPrimarySource { get; set; } = PopularitySource.Deezer;
+
+    /// <summary>First fallback popularity source if the primary returns nothing.</summary>
+    public PopularitySource PopularityFallback1 { get; set; } = PopularitySource.ListenBrainz;
+
+    /// <summary>Second fallback popularity source (skipped automatically if LastFmApiKey is blank).</summary>
+    public PopularitySource PopularityFallback2 { get; set; } = PopularitySource.LastFm;
+
     // ---------------------------------------------------------------- Mood tags
 
     /// <summary>Copy the Mood tag from song files into Jellyfin tags like "Mood:Relax".</summary>

@@ -24,11 +24,11 @@ public class TopTracksTask : IScheduledTask
         _log = log;
     }
 
-    public string Name => "Tag top tracks (Last.fm)";
+    public string Name => "Tag artist top tracks";
 
     public string Key => "CreedMusicTopTracks";
 
-    public string Description => "Adds TopTracks:1, TopTracks:2 ... tags to each artist's most popular songs, ranked by Last.fm play counts of the songs in your library. Needs a Last.fm API key; slow on a big library.";
+    public string Description => "Adds TopTracks:1, TopTracks:2 ... tags to each artist's most popular songs using your configured popularity chain (Deezer, ListenBrainz, optional Last.fm).";
 
     public string Category => "Creed Music Server Plugin";
 

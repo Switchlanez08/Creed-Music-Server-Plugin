@@ -14,83 +14,56 @@ public class TopTracksService
 {
     public const string TagPrefix = "TopTracks:";
 
-    private readonly LastFmClient _lastFm;
+    private readonly PopularityFallbackService _popularity;
     private readonly ILogger<TopTracksService> _log;
-    private readonly ConcurrentDictionary<string, (DateTime At, long? Plays)> _plays = new();
 
-    public TopTracksService(LastFmClient lastFm, ILogger<TopTracksService> log)
+    public TopTracksService(PopularityFallbackService popularity, ILogger<TopTracksService> log)
     {
-        _lastFm = lastFm;
+        _popularity = popularity;
         _log = log;
     }
 
     /// <summary>
-    /// Normalised song names of the artist's library tracks, most played on Last.fm first (up to Config.TopTracksCount).
-    /// Empty if no Last.fm key is set or nothing was found. Throws InvalidOperationException if the key is rejected.
+    /// Normalised song names of the artist's library tracks, ordered by configured popularity providers
+    /// (Deezer / ListenBrainz / Last.fm), up to Config.TopTracksCount.
     /// </summary>
     public async Task<IReadOnlyList<string>> GetTopTrackNamesAsync(
         string artistName, IReadOnlyList<Audio> libraryTracks, CancellationToken ct)
     {
         var cfg = Plugin.Config;
-        if (string.IsNullOrWhiteSpace(cfg.LastFmApiKey))
+        var count = Math.Max(1, cfg.TopTracksCount);
+
+        var artistMbid = libraryTracks
+            .Select(t => t.TryGetProviderId(MetadataProvider.MusicBrainzArtist, out var id) ? id : null)
+            .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
+
+        var (source, results) = await _popularity
+            .GetArtistTopTracksAsync(artistName, artistMbid, count * 2, ct)
+            .ConfigureAwait(false);
+
+        if (source == PopularitySource.None || results.Count == 0)
         {
-            _log.LogWarning("Creed Music: no Last.fm API key configured, cannot fetch play counts.");
             return Array.Empty<string>();
         }
 
-        var count = Math.Max(1, cfg.TopTracksCount);
-        var ttl = TimeSpan.FromHours(cfg.CacheHours);
-        var artistKey = TextUtil.Normalize(artistName);
+        var libraryNames = libraryTracks
+            .Select(t => TextUtil.Normalize(t.Name))
+            .Where(n => n.Length > 0)
+            .ToHashSet();
 
-        // One lookup per distinct song name, so the same song on several albums costs a single request.
-        var byName = new Dictionary<string, Audio>();
-        foreach (var track in libraryTracks)
-        {
-            var n = TextUtil.Normalize(track.Name);
-            if (n.Length > 0 && !byName.ContainsKey(n))
-            {
-                byName[n] = track;
-            }
-        }
-
-        var counts = new List<(string Name, long Plays)>();
-        foreach (var (name, track) in byName)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            var cacheKey = artistKey + "|" + name;
-            long? plays;
-            if (_plays.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.At < ttl)
-            {
-                plays = cached.Plays;
-            }
-            else
-            {
-                track.TryGetProviderId(MetadataProvider.MusicBrainzTrack, out var mbid);
-                plays = await _lastFm.GetPlayCountAsync(cfg.LastFmApiKey, artistName, track.Name, mbid, ct).ConfigureAwait(false);
-                _plays[cacheKey] = (DateTime.UtcNow, plays);
-                await Task.Delay(Math.Max(0, cfg.LastFmRequestDelayMs), ct).ConfigureAwait(false);
-            }
-
-            if (plays.HasValue && plays.Value >= cfg.LastFmMinPlayCount)
-            {
-                counts.Add((name, plays.Value));
-            }
-        }
-
-        var names = counts
-            .OrderByDescending(c => c.Plays)
+        var names = results
+            .Select(r => TextUtil.Normalize(r.Title))
+            .Where(n => n.Length > 0 && libraryNames.Contains(n))
+            .Distinct()
             .Take(count)
-            .Select(c => c.Name)
             .ToList();
 
         _log.LogInformation(
-            "Creed Music: Last.fm play counts for {Artist}: {Looked} songs looked up, {Found} with counts, top {Kept} kept. First: {First}",
+            "Creed Music: top tracks for {Artist} via {Source}: matched {Matched} of {Limit} requested",
             artistName,
-            byName.Count,
-            counts.Count,
+            source,
             names.Count,
-            string.Join(" | ", names.Take(3)));
+            count);
 
         return names;
     }
