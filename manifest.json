@@ -11,9 +11,9 @@
         "version": "1.2.0.0",
         "changelog": "Added Wrapped: yearly, monthly and all-time listening stats at /CreedMusic/Wrapped/{userId} (Playback Reporting, ListenBrainz, Last.fm, Jellyfin play counts).\nPopularity now works with Deezer, ListenBrainz and Last.fm (Last.fm was selectable before but did nothing).\nStricter artist and album matching for Deezer and MusicBrainz, so wrong artists no longer get tags.\nMotion cover endpoint no longer returns stack traces; settings page dropdown fix.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/Switchlanez08/Creed-Music-Server-Plugin/releases/download/v1.1.0/CreedMusicServerPlugin_1.2.0.0.zip",
-        "checksum": "ec2d58ffebd7b85287ff624b1dc68f25",
-        "timestamp": "2026-12-18T22:20:18Z"
+        "sourceUrl": "https://github.com/Switchlanez08/Creed-Music-Server-Plugin/releases/download/v1.3.0/CreedMusicServerPlugin_1.2.0.0.zip",
+        "checksum": "7489165af25a731a54752ba56e300edc",
+        "timestamp": "2026-12-22T17:58:07Z"
       },
       {
         "version": "1.1.0.0",
