@@ -35,6 +35,10 @@ public enum WrappedPeriod
 
 public sealed class WrappedResponse
 {
+    /// <summary>True when a source failed or stopped early. Such results are not cached.</summary>
+    [JsonIgnore]
+    public bool Incomplete { get; set; }
+
     [JsonPropertyName("period")]
     public string Period { get; set; } = string.Empty;
 
@@ -85,6 +89,10 @@ public sealed class WrappedResponse
 
     [JsonPropertyName("topAlbums")]
     public List<WrappedAlbum> TopAlbums { get; set; } = new();
+
+    /// <summary>Every track of each top album with its play count (0 if unplayed), keyed by album itemId.</summary>
+    [JsonPropertyName("albumTracks")]
+    public Dictionary<string, List<WrappedAlbumTrack>> AlbumTracks { get; set; } = new();
 
     [JsonPropertyName("topMoods")]
     public List<WrappedShare> TopMoods { get; set; } = new();
@@ -141,8 +149,41 @@ public sealed class WrappedArtist
     public bool HasPrimaryImage { get; set; }
 }
 
+public sealed class WrappedAlbumTrack
+{
+    [JsonPropertyName("itemId")]
+    public string ItemId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("artistName")]
+    public string ArtistName { get; set; } = string.Empty;
+
+    [JsonPropertyName("discNumber")]
+    public int? DiscNumber { get; set; }
+
+    [JsonPropertyName("trackNumber")]
+    public int? TrackNumber { get; set; }
+
+    [JsonPropertyName("playCount")]
+    public int PlayCount { get; set; }
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+}
+
 public sealed class WrappedAlbum
 {
+    [JsonPropertyName("rank")]
+    public int Rank { get; set; }
+
+    [JsonPropertyName("trackCount")]
+    public int TrackCount { get; set; }
+
+    [JsonPropertyName("tracksPlayed")]
+    public int TracksPlayed { get; set; }
+
     [JsonPropertyName("itemId")]
     public string? ItemId { get; set; }
 

@@ -93,9 +93,21 @@ public class PopularTagTask : IScheduledTask
             Recursive = true
         }).OfType<Audio>().ToList();
 
-        if (tracks.Count < cfg.LastFmMinTracksInAlbum)
+        if (tracks.Count == 0)
         {
             return;
+        }
+
+        // Small releases (fewer tracks than the minimum) use their own count; 0 means skip them.
+        var effectiveTop = topCount;
+        if (tracks.Count < cfg.LastFmMinTracksInAlbum)
+        {
+            if (cfg.PopularSmallReleaseCount <= 0)
+            {
+                return;
+            }
+
+            effectiveTop = Math.Min(cfg.PopularSmallReleaseCount, tracks.Count);
         }
 
         var albumArtist = tracks
@@ -165,7 +177,7 @@ public class PopularTagTask : IScheduledTask
         var winners = counts
             .Where(c => c.Plays >= cfg.LastFmMinPlayCount)
             .OrderByDescending(c => c.Plays)
-            .Take(topCount)
+            .Take(effectiveTop)
             .Select(c => c.Track.Id)
             .ToHashSet();
 

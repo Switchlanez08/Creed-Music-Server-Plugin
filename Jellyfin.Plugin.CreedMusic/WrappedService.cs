@@ -14,10 +14,14 @@ namespace Jellyfin.Plugin.CreedMusic;
 /// <summary>Builds a user's "Wrapped" year-in-music from one or several listen sources.</summary>
 public sealed class WrappedService
 {
+    // Bump when a fix changes what gets calculated, so results cached by older builds are not served.
+    private const int CacheVersion = 8;
+    // The cache keeps the top 100 of each list; the controller trims to the requested limit.
+    private const int MaxTopItems = 100;
     private const double DefaultTrackSeconds = 180;
     private static readonly TimeSpan DedupWindow = TimeSpan.FromSeconds(180);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
-    private static readonly SemaphoreSlim BuildGate = new(1, 1);
+    private static readonly SemaphoreSlim BuildGate = new(2, 2);
 
     private readonly WrappedSources _sources;
     private readonly ILibraryManager _library;
@@ -44,9 +48,26 @@ public sealed class WrappedService
 
     public bool UserExists(Guid userId) => _users.GetUserById(userId) is not null;
 
-    /// <summary>Returns the response JSON (from cache when fresh).</summary>
-    public async Task<string> GetJsonAsync(
-        Guid userId, WrappedPeriod period, int year, int month, WrappedSourceMode mode, bool refresh, CancellationToken ct)
+    /// <summary>Result of a Wrapped request: the JSON when ready, or a "still building" status.</summary>
+    public sealed record WrappedFetch(string? Json, int ElapsedSeconds);
+
+    private sealed class BuildState
+    {
+        public Task<string> Task { get; set; } = System.Threading.Tasks.Task.FromResult(string.Empty);
+
+        public DateTime StartedUtc { get; } = DateTime.UtcNow;
+    }
+
+    private readonly object _buildLock = new();
+    private readonly Dictionary<string, BuildState> _builds = new();
+
+    /// <summary>
+    /// Returns the response JSON from cache, or builds it. The build runs in the background, independent of the
+    /// request, so a slow one (all time on a long history) still finishes and gets cached when the app gives up
+    /// waiting. If it isn't ready within <paramref name="waitSeconds"/>, Json is null and the caller should ask again.
+    /// </summary>
+    public async Task<WrappedFetch> GetAsync(
+        Guid userId, WrappedPeriod period, int year, int month, WrappedSourceMode mode, bool refresh, int waitSeconds, CancellationToken ct)
     {
         var dir = Path.Combine(_paths.DataPath, "creed-music", "wrapped-cache");
         var label = period switch
@@ -55,47 +76,137 @@ public sealed class WrappedService
             WrappedPeriod.Month => $"{year}-{month:00}",
             _ => year.ToString(CultureInfo.InvariantCulture),
         };
-        var file = Path.Combine(dir, $"{userId:N}_{label}_{mode}.json");
+        var file = Path.Combine(dir, $"{userId:N}_{label}_{mode}_v{CacheVersion}_{SettingsSignature(userId)}.json");
 
         // Finished years and months never change, so they are cached for good; anything still running for 6 hours.
-        var (rangeFrom, rangeTo) = Range(period, year, month);
+        var (_, rangeTo) = Range(period, year, month);
         var finished = period != WrappedPeriod.AllTime && rangeTo <= DateTime.UtcNow.AddDays(-1);
         var ttl = finished ? (TimeSpan?)null : TimeSpan.FromHours(6);
 
-        if (!refresh && TryReadCache(file, ttl, out var cached))
+        BuildState state;
+        lock (_buildLock)
         {
-            return cached!;
+            if (!refresh && TryReadCache(file, ttl, out var cached))
+            {
+                return new WrappedFetch(cached, 0);
+            }
+
+            // Join a build that is already running for the same thing instead of starting another.
+            if (!_builds.TryGetValue(file, out var running))
+            {
+                running = new BuildState();
+                _builds[file] = running;
+                running.Task = Task.Run(() => RunBuildAsync(file, dir, userId, period, year, month, mode));
+            }
+
+            state = running;
         }
 
-        await BuildGate.WaitAsync(ct).ConfigureAwait(false);
+        var winner = await Task.WhenAny(state.Task, Task.Delay(TimeSpan.FromSeconds(Math.Clamp(waitSeconds, 0, 900)), ct)).ConfigureAwait(false);
+        if (winner == state.Task)
+        {
+            return new WrappedFetch(await state.Task.ConfigureAwait(false), 0);
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return new WrappedFetch(null, (int)(DateTime.UtcNow - state.StartedUtc).TotalSeconds);
+    }
+
+    private async Task<string> RunBuildAsync(
+        string file, string dir, Guid userId, WrappedPeriod period, int year, int month, WrappedSourceMode mode)
+    {
+        // Deliberately not tied to any request: it ends on its own, or after 30 minutes at most.
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30));
         try
         {
-            // Another request may have finished the same build while this one waited.
-            if (!refresh && TryReadCache(file, ttl, out cached))
-            {
-                return cached!;
-            }
-
-            var response = await BuildAsync(userId, period, year, month, mode, ct).ConfigureAwait(false);
-            var json = JsonSerializer.Serialize(response, JsonOptions);
+            await BuildGate.WaitAsync(cts.Token).ConfigureAwait(false);
             try
             {
-                Directory.CreateDirectory(dir);
-                var tmp = file + ".tmp";
-                await File.WriteAllTextAsync(tmp, json, ct).ConfigureAwait(false);
-                File.Move(tmp, file, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _log.LogWarning(ex, "Creed Music: could not write Wrapped cache {File}", file);
-            }
+                var response = await BuildAsync(userId, period, year, month, mode, cts.Token).ConfigureAwait(false);
+                var json = JsonSerializer.Serialize(response, JsonOptions);
 
-            return json;
+                // A result built while a source was failing is not cached, so the next request tries again.
+                if (!response.Incomplete)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(dir);
+                        var tmp = file + ".tmp";
+                        await File.WriteAllTextAsync(tmp, json, cts.Token).ConfigureAwait(false);
+                        File.Move(tmp, file, true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _log.LogWarning(ex, "Creed Music: could not write Wrapped cache {File}", file);
+                    }
+                }
+
+                return json;
+            }
+            finally
+            {
+                BuildGate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogError(ex, "Creed Music: Wrapped build failed for {File}", file);
+            throw;
         }
         finally
         {
-            BuildGate.Release();
+            lock (_buildLock)
+            {
+                _builds.Remove(file);
+            }
         }
+    }
+
+    private sealed record UserSettings(
+        WrappedSourceMode Source, bool PlaybackReporting, bool ListenBrainz, bool LastFm, bool JellyfinFallback, bool Utc);
+
+    /// <summary>The user's own Wrapped settings, or the server-wide defaults when they have no entry.</summary>
+    private static UserSettings Resolve(Guid userId)
+    {
+        var c = Plugin.Config;
+        var map = c.WrappedUserMappings.FirstOrDefault(m => Guid.TryParse(m.JellyfinUserId, out var g) && g == userId);
+        return map is null
+            ? new UserSettings(
+                c.WrappedDefaultSource,
+                c.WrappedCombinePlaybackReporting,
+                c.WrappedCombineListenBrainz,
+                c.WrappedCombineLastFm,
+                c.WrappedJellyfinFallback,
+                c.WrappedPlaybackReportingUsesUtc)
+            : new UserSettings(
+                map.Source,
+                map.CombinePlaybackReporting,
+                map.CombineListenBrainz,
+                map.CombineLastFm,
+                map.JellyfinFallback,
+                map.PlaybackReportingUsesUtc);
+    }
+
+    /// <summary>The source to use when the request doesn't name one.</summary>
+    public WrappedSourceMode DefaultSource(Guid userId) => Resolve(userId).Source;
+
+    /// <summary>Changes whenever a setting that affects the numbers changes, so stale results are never reused.</summary>
+    private static string SettingsSignature(Guid userId)
+    {
+        var c = Plugin.Config;
+        var map = c.WrappedUserMappings.FirstOrDefault(m => Guid.TryParse(m.JellyfinUserId, out var g) && g == userId);
+        var eff = Resolve(userId);
+        var text = string.Join(
+            "|",
+            eff.PlaybackReporting,
+            eff.ListenBrainz,
+            eff.LastFm,
+            eff.JellyfinFallback,
+            eff.Utc,
+            map?.ListenBrainzUsername,
+            map?.LastFmUsername);
+        var hash = System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
     }
 
     private static bool TryReadCache(string file, TimeSpan? ttl, out string? json)
@@ -147,10 +258,11 @@ public sealed class WrappedService
         var warnings = new List<string>();
         var map = cfg.WrappedUserMappings.FirstOrDefault(m => Guid.TryParse(m.JellyfinUserId, out var g) && g == userId);
 
-        var wantPr = mode is WrappedSourceMode.Combined or WrappedSourceMode.PlaybackReporting;
-        var wantLb = mode is WrappedSourceMode.Combined or WrappedSourceMode.ListenBrainz;
-        var wantLf = mode is WrappedSourceMode.Combined or WrappedSourceMode.LastFm;
         var combined = mode == WrappedSourceMode.Combined;
+        var eff = Resolve(userId);
+        var wantPr = mode == WrappedSourceMode.PlaybackReporting || (combined && eff.PlaybackReporting);
+        var wantLb = mode == WrappedSourceMode.ListenBrainz || (combined && eff.ListenBrainz);
+        var wantLf = mode == WrappedSourceMode.LastFm || (combined && eff.LastFm);
 
         var batches = new List<List<PlayEvent>>();
 
@@ -165,7 +277,7 @@ public sealed class WrappedService
             }
             else
             {
-                await TryRead(batches, warnings, "PlaybackReporting", () => _sources.ReadPlaybackReportingAsync(userId, fromUtc, toUtc, ct)).ConfigureAwait(false);
+                await TryRead(batches, warnings, "PlaybackReporting", () => _sources.ReadPlaybackReportingAsync(userId, fromUtc, toUtc, eff.Utc, ct)).ConfigureAwait(false);
             }
         }
 
@@ -173,7 +285,7 @@ public sealed class WrappedService
         {
             if (map is not null && !string.IsNullOrWhiteSpace(map.ListenBrainzUsername))
             {
-                await TryRead(batches, warnings, "ListenBrainz", () => _sources.ReadListenBrainzAsync(map, fromUtc, toUtc, ct)).ConfigureAwait(false);
+                await TryRead(batches, warnings, "ListenBrainz", () => _sources.ReadListenBrainzAsync(map, fromUtc, toUtc, warnings, ct)).ConfigureAwait(false);
             }
             else if (!combined)
             {
@@ -194,21 +306,26 @@ public sealed class WrappedService
         }
 
         var sourceUsed = mode.ToString();
-        var useJellyfin = mode == WrappedSourceMode.JellyfinUserData || batches.All(b => b.Count == 0);
-        if (useJellyfin)
+        var noListens = batches.All(b => b.Count == 0);
+        if (mode == WrappedSourceMode.JellyfinUserData)
         {
-            if (mode != WrappedSourceMode.JellyfinUserData)
-            {
-                warnings.Add("No listens from external sources; used Jellyfin's own play counts instead (these are lifetime counts).");
-                sourceUsed = WrappedSourceMode.JellyfinUserData.ToString();
-            }
-
             batches.Clear();
             batches.Add(ReadJellyfinUserData(userId, fromUtc, toUtc));
         }
+        else if (noListens && combined && eff.JellyfinFallback)
+        {
+            warnings.Add("No listens from the other sources; used Jellyfin's own play counts instead (these are lifetime counts).");
+            sourceUsed = WrappedSourceMode.JellyfinUserData.ToString();
+            batches.Clear();
+            batches.Add(ReadJellyfinUserData(userId, fromUtc, toUtc));
+        }
+        else if (noListens)
+        {
+            warnings.Add("No listens were found for this period" + (combined ? " and the Jellyfin play-count fallback is turned off." : "."));
+        }
 
         // Match to the library first so every source uses the library's artist/title before duplicates are compared.
-        var snapshot = BuildSnapshot();
+        var snapshot = BuildSnapshot(userId);
         foreach (var e in batches.SelectMany(b => b))
         {
             Enrich(e, snapshot);
@@ -224,6 +341,8 @@ public sealed class WrappedService
         response.SourceUsed = sourceUsed;
         response.ActiveSources = events.Select(e => e.Source.ToString()).Distinct().ToList();
         response.Warnings = warnings;
+        response.Incomplete = warnings.Any(w => w.Contains(" failed:", StringComparison.Ordinal)
+                                                || w.Contains("stopped responding", StringComparison.Ordinal));
         response.GeneratedAt = DateTime.UtcNow;
         return response;
     }
@@ -256,7 +375,7 @@ public sealed class WrappedService
             return list;
         }
 
-        var tracks = _library.GetItemList(new InternalItemsQuery
+        var tracks = _library.GetItemList(new InternalItemsQuery(user)
         {
             IncludeItemTypes = new[] { BaseItemKind.Audio },
             Recursive = true,
@@ -380,23 +499,48 @@ public sealed class WrappedService
 
         public Dictionary<string, Audio> ByKey { get; } = new();
 
+        public Dictionary<string, List<Audio>> ByTitle { get; } = new();
+
+        public Dictionary<Guid, List<Audio>> ByAlbum { get; } = new();
+
+        public HashSet<string> ArtistNames { get; } = new();
+
         public Dictionary<Guid, BaseItem?> Albums { get; } = new();
 
         public Dictionary<string, (Guid? Id, bool HasImage)> Artists { get; } = new();
     }
 
-    private Snapshot BuildSnapshot()
+    private Snapshot BuildSnapshot(Guid userId)
     {
         var snap = new Snapshot();
-        var tracks = _library.GetItemList(new InternalItemsQuery
-        {
-            IncludeItemTypes = new[] { BaseItemKind.Audio },
-            Recursive = true,
-        }).OfType<Audio>();
+
+        // Only songs this user can see. Querying as the user applies their library access and parental limits,
+        // so a play is never matched to a song in a library they have no access to.
+        var user = _users.GetUserById(userId);
+        var query = user is null ? new InternalItemsQuery() : new InternalItemsQuery(user);
+        query.IncludeItemTypes = new[] { BaseItemKind.Audio };
+        query.Recursive = true;
+        var tracks = _library.GetItemList(query).OfType<Audio>();
 
         foreach (var t in tracks)
         {
             snap.ById[t.Id] = t;
+            if (t.ParentId != Guid.Empty)
+            {
+                if (!snap.ByAlbum.TryGetValue(t.ParentId, out var inAlbum))
+                {
+                    inAlbum = new List<Audio>();
+                    snap.ByAlbum[t.ParentId] = inAlbum;
+                }
+
+                inAlbum.Add(t);
+            }
+
+            foreach (var an in t.Artists.Concat(t.AlbumArtists))
+            {
+                snap.ArtistNames.Add(TextUtil.Normalize(an));
+            }
+
             if (t.TryGetProviderId(MetadataProvider.MusicBrainzTrack, out var mbid) && !string.IsNullOrWhiteSpace(mbid))
             {
                 snap.ByMbid[mbid] = t;
@@ -405,6 +549,18 @@ public sealed class WrappedService
             foreach (var a in t.Artists.Concat(t.AlbumArtists).Distinct())
             {
                 snap.ByKey.TryAdd(Key(a, t.Name), t);
+            }
+
+            var titleKey = Clean(t.Name);
+            if (titleKey.Length > 0)
+            {
+                if (!snap.ByTitle.TryGetValue(titleKey, out var sameTitle))
+                {
+                    sameTitle = new List<Audio>();
+                    snap.ByTitle[titleKey] = sameTitle;
+                }
+
+                sameTitle.Add(t);
             }
         }
 
@@ -427,6 +583,24 @@ public sealed class WrappedService
         if (match is null)
         {
             snap.ByKey.TryGetValue(Key(e.Artist, e.Track), out match);
+        }
+
+        // Scrobbles often join several artists ("Don Toliver & Yeat", "A, B", "A feat. B") while the library lists
+        // them separately. Same title, and any library artist of that track appearing in the scrobbled artist text.
+        if (match is null && e.Artist.Length > 0 && snap.ByTitle.TryGetValue(Clean(e.Track), out var sameTitle))
+        {
+            var scrobbled = TextUtil.Normalize(e.Artist);
+            if (scrobbled.Length > 0)
+            {
+                match = sameTitle.FirstOrDefault(c => c.Artists.Concat(c.AlbumArtists).Any(a =>
+                {
+                    var na = TextUtil.Normalize(a);
+                    return na.Length > 0
+                        && (na == scrobbled
+                            || (na.Length >= 3 && scrobbled.Contains(na, StringComparison.Ordinal))
+                            || (scrobbled.Length >= 3 && na.Contains(scrobbled, StringComparison.Ordinal)));
+                }));
+            }
         }
 
         if (match is null)
@@ -456,7 +630,7 @@ public sealed class WrappedService
         (Guid? Id, bool HasImage) result = (null, false);
         try
         {
-            var artist = string.IsNullOrWhiteSpace(name) ? null : _library.GetArtist(name);
+            var artist = string.IsNullOrWhiteSpace(name) || !snap.ArtistNames.Contains(key) ? null : _library.GetArtist(name);
             if (artist is not null)
             {
                 result = (artist.Id, HasPrimary(artist));
@@ -594,7 +768,7 @@ public sealed class WrappedService
         res.UniqueArtists = artists.Count;
         res.UniqueAlbums = albums.Count;
 
-        res.TopSongs = Ranked(songs).Take(10).Select(t =>
+        res.TopSongs = Ranked(songs).Take(MaxTopItems).Select(t =>
         {
             var album = t.AlbumId is { } aid ? GetAlbum(snap, aid) : null;
             return new WrappedSong
@@ -610,7 +784,7 @@ public sealed class WrappedService
             };
         }).ToList();
 
-        res.TopArtists = Ranked(artists).Take(10).Select(t =>
+        res.TopArtists = Ranked(artists).Take(MaxTopItems).Select(t =>
         {
             var info = ArtistInfo(snap, t.Name);
             return new WrappedArtist
@@ -623,11 +797,12 @@ public sealed class WrappedService
             };
         }).ToList();
 
-        res.TopAlbums = Ranked(albums).Take(5).Select(t =>
+        res.TopAlbums = Ranked(albums).Take(MaxTopItems).Select((t, index) =>
         {
             var album = t.AlbumId is { } aid ? GetAlbum(snap, aid) : null;
             return new WrappedAlbum
             {
+                Rank = index + 1,
                 ItemId = t.AlbumId?.ToString("N"),
                 Name = t.Name,
                 ArtistName = t.Artist,
@@ -636,6 +811,39 @@ public sealed class WrappedService
                 HasPrimaryImage = HasPrimary(album),
             };
         }).ToList();
+
+        // Every track of each top album with this period's play count, so the app can show the whole album.
+        foreach (var al in res.TopAlbums)
+        {
+            if (al.ItemId is null || !Guid.TryParse(al.ItemId, out var albumGuid) || !snap.ByAlbum.TryGetValue(albumGuid, out var inAlbum))
+            {
+                continue;
+            }
+
+            var rows = inAlbum
+                .OrderBy(t => t.ParentIndexNumber ?? 0)
+                .ThenBy(t => t.IndexNumber ?? 0)
+                .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(t =>
+                {
+                    songs.TryGetValue("id:" + t.Id, out var tally);
+                    return new WrappedAlbumTrack
+                    {
+                        ItemId = t.Id.ToString("N"),
+                        Name = t.Name,
+                        ArtistName = t.AlbumArtists.FirstOrDefault() ?? t.Artists.FirstOrDefault() ?? string.Empty,
+                        DiscNumber = t.ParentIndexNumber,
+                        TrackNumber = t.IndexNumber,
+                        PlayCount = tally?.Plays ?? 0,
+                        Minutes = Math.Round((tally?.Seconds ?? 0) / 60.0, 1),
+                    };
+                })
+                .ToList();
+
+            res.AlbumTracks[al.ItemId] = rows;
+            al.TrackCount = rows.Count;
+            al.TracksPlayed = rows.Count(r => r.PlayCount > 0);
+        }
 
         res.TopMoods = Shares(moods);
         res.TopGenres = Shares(genres);

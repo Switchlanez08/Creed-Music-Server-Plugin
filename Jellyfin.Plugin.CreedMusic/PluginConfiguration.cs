@@ -85,6 +85,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Albums with fewer tracks than this are skipped (otherwise every track would be "Popular").</summary>
     public int LastFmMinTracksInAlbum { get; set; } = 4;
 
+    /// <summary>
+    /// How many tracks get the tag on small releases (singles, EPs: fewer tracks than LastFmMinTracksInAlbum).
+    /// 0 skips small releases, which is how the plugin behaved before this option existed.
+    /// </summary>
+    public int PopularSmallReleaseCount { get; set; } = 0;
+
     /// <summary>Ignore tracks with fewer plays than this on Last.fm.</summary>
     public long LastFmMinPlayCount { get; set; } = 1;
 
@@ -130,6 +136,20 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool WrappedPlaybackReportingUsesUtc { get; set; } = false;
 
+    // Which sources Combined mode may use. A source picked explicitly (source=ListenBrainz etc.) always
+    // uses only that source, whatever these say.
+    public bool WrappedCombinePlaybackReporting { get; set; } = true;
+
+    public bool WrappedCombineListenBrainz { get; set; } = true;
+
+    public bool WrappedCombineLastFm { get; set; } = true;
+
+    /// <summary>
+    /// In Combined mode, fall back to Jellyfin's own (lifetime) play counts when no other source has any listens.
+    /// Never used for an explicitly chosen source.
+    /// </summary>
+    public bool WrappedJellyfinFallback { get; set; } = true;
+
     /// <summary>Per-user ListenBrainz / Last.fm accounts used by Wrapped.</summary>
     public List<WrappedUserMapping> WrappedUserMappings { get; set; } = new();
 }
@@ -152,4 +172,17 @@ public class WrappedUserMapping
     public string ListenBrainzToken { get; set; } = string.Empty;
 
     public string LastFmUsername { get; set; } = string.Empty;
+
+    // Wrapped behaviour for this user. Users without an entry use the server-wide defaults above.
+    public WrappedSourceMode Source { get; set; } = WrappedSourceMode.Combined;
+
+    public bool CombinePlaybackReporting { get; set; } = true;
+
+    public bool CombineListenBrainz { get; set; } = true;
+
+    public bool CombineLastFm { get; set; } = true;
+
+    public bool JellyfinFallback { get; set; } = true;
+
+    public bool PlaybackReportingUsesUtc { get; set; } = false;
 }

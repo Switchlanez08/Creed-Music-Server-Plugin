@@ -25,12 +25,12 @@ public sealed class WrappedSources
 
     // ------------------------------------------------------------------ Playback Reporting
 
-    public Task<List<PlayEvent>> ReadPlaybackReportingAsync(Guid userId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    public Task<List<PlayEvent>> ReadPlaybackReportingAsync(Guid userId, DateTime fromUtc, DateTime toUtc, bool utc, CancellationToken ct)
     {
-        return Task.Run(() => ReadPlaybackReporting(userId, fromUtc, toUtc, ct), ct);
+        return Task.Run(() => ReadPlaybackReporting(userId, fromUtc, toUtc, utc, ct), ct);
     }
 
-    private List<PlayEvent> ReadPlaybackReporting(Guid userId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    private List<PlayEvent> ReadPlaybackReporting(Guid userId, DateTime fromUtc, DateTime toUtc, bool utc, CancellationToken ct)
     {
         var list = new List<PlayEvent>();
         var path = PlaybackDbPath;
@@ -38,8 +38,6 @@ public sealed class WrappedSources
         {
             throw new FileNotFoundException("playback_reporting.db not found. Is the Playback Reporting plugin installed?", path);
         }
-
-        var utc = Plugin.Config.WrappedPlaybackReportingUsesUtc;
 
         // Query a day either side so time zone differences can't cut off the edges; exact filtering happens below.
         var lo = fromUtc.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -115,7 +113,8 @@ public sealed class WrappedSources
 
     // ------------------------------------------------------------------ ListenBrainz
 
-    public async Task<List<PlayEvent>> ReadListenBrainzAsync(WrappedUserMapping map, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    public async Task<List<PlayEvent>> ReadListenBrainzAsync(
+        WrappedUserMapping map, DateTime fromUtc, DateTime toUtc, List<string> warnings, CancellationToken ct)
     {
         var list = new List<PlayEvent>();
         var client = _http.CreateClient();
@@ -126,22 +125,31 @@ public sealed class WrappedSources
         }
 
         var minTs = new DateTimeOffset(fromUtc).ToUnixTimeSeconds();
-        var maxTs = new DateTimeOffset(toUtc).ToUnixTimeSeconds();
+        var upper = new DateTimeOffset(toUtc).ToUnixTimeSeconds();
+        var maxTs = upper;
         var user = Uri.EscapeDataString(map.ListenBrainzUsername.Trim());
 
-        for (var page = 0; page < 300; page++)
+        // ListenBrainz rejects min_ts and max_ts together, so walk backwards from the end of the period
+        // using max_ts only, until a listen older than the start turns up. The server may also return fewer
+        // than the requested count per page, so only an empty page (or reaching the start) ends the walk.
+        for (var page = 0; page < 3000; page++)
         {
             ct.ThrowIfCancellationRequested();
-            var url = $"https://api.listenbrainz.org/1/user/{user}/listens?min_ts={minTs}&max_ts={maxTs}&count=1000";
-            using var res = await client.GetAsync(url, ct).ConfigureAwait(false);
-            if (res.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            var url = $"https://api.listenbrainz.org/1/user/{user}/listens?max_ts={maxTs}&count=1000";
+            using var doc = await GetListenBrainzPageAsync(client, url, ct).ConfigureAwait(false);
+            if (doc is null)
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
-                continue;
+                // Rate limited or an error page from ListenBrainz that kept coming back. Keep what was loaded.
+                if (list.Count == 0)
+                {
+                    throw new InvalidOperationException("ListenBrainz kept returning errors (rate limited or unavailable). Try again in a few minutes.");
+                }
+
+                var reached = DateTimeOffset.FromUnixTimeSeconds(maxTs).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                warnings.Add($"ListenBrainz stopped responding partway: {list.Count} listens were loaded, but listens before {reached} are missing. Try again in a few minutes.");
+                break;
             }
 
-            res.EnsureSuccessStatusCode();
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             if (!doc.RootElement.TryGetProperty("payload", out var payload)
                 || !payload.TryGetProperty("listens", out var listens)
                 || listens.ValueKind != JsonValueKind.Array
@@ -151,17 +159,22 @@ public sealed class WrappedSources
             }
 
             long oldest = long.MaxValue;
-            var n = 0;
+            var reachedStart = false;
             foreach (var l in listens.EnumerateArray())
             {
-                n++;
                 if (!l.TryGetProperty("listened_at", out var at) || !at.TryGetInt64(out var ts))
                 {
                     continue;
                 }
 
                 oldest = Math.Min(oldest, ts);
-                if (!l.TryGetProperty("track_metadata", out var md))
+                if (ts < minTs)
+                {
+                    reachedStart = true;
+                    continue;
+                }
+
+                if (ts >= upper || !l.TryGetProperty("track_metadata", out var md))
                 {
                     continue;
                 }
@@ -205,14 +218,14 @@ public sealed class WrappedSources
                 });
             }
 
-            if (n < 1000 || oldest == long.MaxValue || oldest <= minTs)
+            if (reachedStart || oldest == long.MaxValue || oldest >= maxTs)
             {
                 break;
             }
 
-            // Listens come newest first; continue from just before the oldest one on this page.
+            // Listens come newest first and max_ts is exclusive, so continue from the oldest one on this page.
             maxTs = oldest;
-            await Task.Delay(300, ct).ConfigureAwait(false);
+            await Task.Delay(250, ct).ConfigureAwait(false);
         }
 
         return list;
@@ -343,6 +356,69 @@ public sealed class WrappedSources
 
         return list;
     }
+
+    /// <summary>
+    /// One ListenBrainz request with retries. Rate limits (429), server errors and HTML error pages are retried,
+    /// waiting as long as ListenBrainz asks; a real client error (404, 400) is thrown. Null means it gave up.
+    /// </summary>
+    private static async Task<JsonDocument?> GetListenBrainzPageAsync(HttpClient client, string url, CancellationToken ct)
+    {
+        const int attempts = 6;
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            var wait = 5 * attempt;
+            try
+            {
+                using var res = await client.GetAsync(url, ct).ConfigureAwait(false);
+                var status = (int)res.StatusCode;
+                var resetIn = Header(res, "X-RateLimit-Reset-In");
+                var remaining = Header(res, "X-RateLimit-Remaining");
+
+                if (status != 429 && status < 500)
+                {
+                    var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    if (!res.IsSuccessStatusCode)
+                    {
+                        throw new InvalidOperationException($"ListenBrainz returned {status}.");
+                    }
+
+                    if (!body.TrimStart().StartsWith('<'))
+                    {
+                        var parsed = JsonDocument.Parse(body);
+
+                        // Close to the limit: pause until the window resets instead of getting blocked.
+                        if (remaining is <= 1 && resetIn is > 0)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(Math.Min(resetIn.Value + 1, 60)), ct).ConfigureAwait(false);
+                        }
+
+                        return parsed;
+                    }
+                }
+
+                if (resetIn is > 0)
+                {
+                    wait = Math.Clamp(resetIn.Value + 1, 1, 60);
+                }
+            }
+            catch (HttpRequestException)
+            {
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (attempt < attempts)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(wait), ct).ConfigureAwait(false);
+            }
+        }
+
+        return null;
+    }
+
+    private static int? Header(HttpResponseMessage res, string name)
+        => res.Headers.TryGetValues(name, out var v) && int.TryParse(v.FirstOrDefault(), out var n) ? n : null;
 
     private static string? Str(JsonElement e, string name)
         => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

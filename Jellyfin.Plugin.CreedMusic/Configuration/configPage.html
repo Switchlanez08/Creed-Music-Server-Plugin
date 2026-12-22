@@ -100,6 +100,8 @@
                     <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">Last.fm API key (optional)</label>
                     <input id="LastFmApiKey" name="LastFmApiKey" type="text" is="emby-input" />
                     <div class="fieldDescription">Optional. Automatically skipped if left blank. Create one at last.fm/api/account/create</div>
+                    <button is="emby-button" type="button" class="raised" id="VerifyLastFmKey"><span>Verify API key</span></button>
+                    <span id="VerifyLastFmKeyStatus" style="margin-left:.8em"></span>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="LastFmTagName">Tag name</label>
@@ -112,6 +114,11 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="LastFmMinTracksInAlbum">Skip albums with fewer tracks than</label>
                     <input id="LastFmMinTracksInAlbum" name="LastFmMinTracksInAlbum" type="number" min="1" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="PopularSmallReleaseCount">Tracks to tag on small releases</label>
+                    <input id="PopularSmallReleaseCount" name="PopularSmallReleaseCount" type="number" min="0" is="emby-input" />
+                    <div class="fieldDescription">For releases with fewer tracks than the number above (singles, EPs). 0 skips them. Capped at the release's track count.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="LastFmMinPlayCount">Minimum Last.fm play count</label>
@@ -156,9 +163,9 @@
 
                 <fieldset class="verticalSection-extrabottompadding">
                     <legend><h3>Wrapped</h3></legend>
-                <div class="fieldDescription" style="margin-bottom:1em">Year-in-music stats for the Creed Music app, served at /CreedMusic/Wrapped/{userId}. Combined merges every source that is set up and counts a song played within 3 minutes in two sources once.</div>
+                <div class="fieldDescription" style="margin-bottom:1em">Year-in-music stats for the Creed Music app, served at /CreedMusic/Wrapped/{userId}. Combined merges every source that is set up and counts a song played within 3 minutes in two sources once. The options in this section are the defaults for users who do not have their own entry under "Per-user settings" below.</div>
                 <div class="selectContainer">
-                    <label class="selectLabel" for="WrappedDefaultSource">Default source</label>
+                    <label class="selectLabel" for="WrappedDefaultSource">Default source (users without their own entry)</label>
                     <select id="WrappedDefaultSource" name="WrappedDefaultSource" is="emby-select">
                         <option value="Combined">Combined (all configured sources)</option>
                         <option value="PlaybackReporting">Playback Reporting plugin database</option>
@@ -172,8 +179,27 @@
                     <span>Playback Reporting stores times in UTC</span>
                 </label>
                 <div class="fieldDescription" style="margin-bottom:1em">Leave off unless Combined shows plays doubled up (timestamps hours apart).</div>
-                <h4>User accounts</h4>
-                <div class="fieldDescription" style="margin-bottom:1em">Link each Jellyfin user to their ListenBrainz and/or Last.fm account. Last.fm also needs the API key above. Users without a mapping still get Playback Reporting and Jellyfin data.</div>
+                <h4>What Combined mode may use (defaults)</h4>
+                <div class="fieldDescription" style="margin-bottom:.5em">Untick a source to keep it out of Combined. A source you pick on its own (ListenBrainz only, and so on) always uses just that source.</div>
+                <label class="checkboxContainer">
+                    <input id="WrappedCombinePlaybackReporting" type="checkbox" is="emby-checkbox" />
+                    <span>Playback Reporting plugin</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="WrappedCombineListenBrainz" type="checkbox" is="emby-checkbox" />
+                    <span>ListenBrainz</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="WrappedCombineLastFm" type="checkbox" is="emby-checkbox" />
+                    <span>Last.fm</span>
+                </label>
+                <label class="checkboxContainer">
+                    <input id="WrappedJellyfinFallback" type="checkbox" is="emby-checkbox" />
+                    <span>Use Jellyfin's own play counts when no other source has any listens</span>
+                </label>
+                <div class="fieldDescription" style="margin-bottom:1em">Jellyfin's counts are lifetime totals with only a last-played date, so they are not accurate for a given month or year. Turn this off to get an empty result instead.</div>
+                <h4>Per-user settings</h4>
+                <div class="fieldDescription" style="margin-bottom:1em">Give a Jellyfin user their own accounts and Wrapped options. Last.fm also needs the API key above. A user with an entry here ignores the defaults above; users without one use the defaults.</div>
                 <div id="WrappedMappings"></div>
                 <button is="emby-button" type="button" class="raised" id="WrappedAddMapping"><span>Add user</span></button>
                 </fieldset>
@@ -188,8 +214,8 @@
         var pluginId = '91f0201d-ee44-4521-af24-9498f11b2941';
         var page = document.querySelector('#CreedMusicConfigPage');
         var textFields = ['Storefront', 'FallbackStorefronts', 'ExplicitRating', 'CleanRating', 'AlbumExplicitRating', 'LastFmApiKey', 'LastFmTagName', 'MoodTagPrefix', 'EssentialAlbumTag'];
-        var numberFields = ['TopTracksCount', 'CacheHours', 'MinRequestIntervalMs', 'LastFmTopCount', 'LastFmMinTracksInAlbum', 'LastFmMinPlayCount', 'LastFmRequestDelayMs'];
-        var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale', 'WrappedPlaybackReportingUsesUtc'];
+        var numberFields = ['TopTracksCount', 'CacheHours', 'MinRequestIntervalMs', 'LastFmTopCount', 'LastFmMinTracksInAlbum', 'PopularSmallReleaseCount', 'LastFmMinPlayCount', 'LastFmRequestDelayMs'];
+        var boolFields = ['TagArtistFacts', 'DebugDumpPages', 'RollUpToAlbums', 'LastFmRemoveStaleTags', 'TagMoods', 'MoodRemoveStale', 'WrappedPlaybackReportingUsesUtc', 'WrappedCombinePlaybackReporting', 'WrappedCombineListenBrainz', 'WrappedCombineLastFm', 'WrappedJellyfinFallback'];
         var selectFields = ['PopularityPrimarySource', 'PopularityFallback1', 'PopularityFallback2', 'WrappedDefaultSource'];
 
 
@@ -197,6 +223,23 @@
         var mappingBox = page.querySelector('#WrappedMappings');
 
         function esc(v) { return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+        function verify(path, body, out) {
+            out.style.color = '';
+            out.textContent = 'Checking...';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' })
+                .then(function (r) {
+                    out.textContent = (r.ok ? '\u2713 ' : '\u2717 ') + r.message;
+                    out.style.color = r.ok ? '#4caf50' : '#f44336';
+                }, function () {
+                    out.textContent = '\u2717 The check failed. Make sure you are signed in as an administrator.';
+                    out.style.color = '#f44336';
+                });
+        }
+
+        page.querySelector('#VerifyLastFmKey').addEventListener('click', function () {
+            verify('CreedMusic/Verify/LastFm', { apiKey: page.querySelector('#LastFmApiKey').value, username: '' }, page.querySelector('#VerifyLastFmKeyStatus'));
+        });
 
         function addMappingRow(m) {
             var row = document.createElement('div');
@@ -206,12 +249,35 @@
                 var sel = m && m.JellyfinUserId && m.JellyfinUserId.replace(/-/g, '').toLowerCase() === u.Id.replace(/-/g, '').toLowerCase() ? ' selected' : '';
                 return '<option value="' + u.Id + '"' + sel + '>' + esc(u.Name) + '</option>';
             }).join('');
+            var srcOpts = ['Combined', 'PlaybackReporting', 'ListenBrainz', 'LastFm', 'JellyfinUserData'].map(function (v) {
+                var labels = { Combined: 'Combined (all enabled sources)', PlaybackReporting: 'Playback Reporting only', ListenBrainz: 'ListenBrainz only', LastFm: 'Last.fm only', JellyfinUserData: 'Jellyfin play counts only' };
+                return '<option value="' + v + '"' + (((m && m.Source) || 'Combined') === v ? ' selected' : '') + '>' + labels[v] + '</option>';
+            }).join('');
+            function chk(cls, label, val) {
+                return '<label class="checkboxContainer"><input class="' + cls + '" type="checkbox" is="emby-checkbox"' + (val ? ' checked' : '') + ' /><span>' + label + '</span></label>';
+            }
+            var on = function (name) { return m ? m[name] !== false : true; };
             row.innerHTML =
                 '<div class="selectContainer"><label class="selectLabel">Jellyfin user</label><select class="wUser" is="emby-select">' + opts + '</select></div>' +
                 '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">ListenBrainz username</label><input class="wLb" type="text" is="emby-input" value="' + esc(m && m.ListenBrainzUsername) + '" /></div>' +
                 '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">ListenBrainz token (only for private profiles)</label><input class="wLbTok" type="password" is="emby-input" value="' + esc(m && m.ListenBrainzToken) + '" /></div>' +
+                '<button is="emby-button" type="button" class="raised wVerifyLb"><span>Verify ListenBrainz</span></button> <span class="wLbStatus" style="margin-left:.8em"></span>' +
                 '<div class="inputContainer"><label class="inputLabel inputLabelUnfocused">Last.fm username</label><input class="wLf" type="text" is="emby-input" value="' + esc(m && m.LastFmUsername) + '" /></div>' +
-                '<button is="emby-button" type="button" class="raised wRemove"><span>Remove</span></button>';
+                '<button is="emby-button" type="button" class="raised wVerifyLf"><span>Verify Last.fm</span></button> <span class="wLfStatus" style="margin-left:.8em"></span>' +
+                '<div class="selectContainer" style="margin-top:1em"><label class="selectLabel">Default source for this user</label><select class="wSource" is="emby-select">' + srcOpts + '</select></div>' +
+                '<div class="fieldDescription">What Combined may use for this user:</div>' +
+                chk('wPr', 'Playback Reporting plugin', on('CombinePlaybackReporting')) +
+                chk('wCLb', 'ListenBrainz', on('CombineListenBrainz')) +
+                chk('wCLf', 'Last.fm', on('CombineLastFm')) +
+                chk('wFb', "Use Jellyfin's own play counts when no other source has listens", on('JellyfinFallback')) +
+                chk('wUtc', 'Playback Reporting stores times in UTC', !!(m && m.PlaybackReportingUsesUtc)) +
+                '<button is="emby-button" type="button" class="raised wRemove" style="margin-top:.8em"><span>Remove user</span></button>';
+            row.querySelector('.wVerifyLb').addEventListener('click', function () {
+                verify('CreedMusic/Verify/ListenBrainz', { username: row.querySelector('.wLb').value, token: row.querySelector('.wLbTok').value }, row.querySelector('.wLbStatus'));
+            });
+            row.querySelector('.wVerifyLf').addEventListener('click', function () {
+                verify('CreedMusic/Verify/LastFm', { apiKey: page.querySelector('#LastFmApiKey').value, username: row.querySelector('.wLf').value }, row.querySelector('.wLfStatus'));
+            });
             row.querySelector('.wRemove').addEventListener('click', function () { row.remove(); });
             mappingBox.appendChild(row);
         }
@@ -223,7 +289,13 @@
                     JellyfinUserId: row.querySelector('.wUser').value,
                     ListenBrainzUsername: row.querySelector('.wLb').value.trim(),
                     ListenBrainzToken: row.querySelector('.wLbTok').value.trim(),
-                    LastFmUsername: row.querySelector('.wLf').value.trim()
+                    LastFmUsername: row.querySelector('.wLf').value.trim(),
+                    Source: row.querySelector('.wSource').value,
+                    CombinePlaybackReporting: row.querySelector('.wPr').checked,
+                    CombineListenBrainz: row.querySelector('.wCLb').checked,
+                    CombineLastFm: row.querySelector('.wCLf').checked,
+                    JellyfinFallback: row.querySelector('.wFb').checked,
+                    PlaybackReportingUsesUtc: row.querySelector('.wUtc').checked
                 });
             });
             return out;
