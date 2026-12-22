@@ -2,11 +2,27 @@
   {
     "guid": "91f0201d-ee44-4521-af24-9498f11b2941",
     "name": "Creed Music Server Plugin",
-    "description": "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, Last.fm TopTracks and Popular track tags, mood tags from file metadata, TTML lyrics and motion covers.",
-    "overview": "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics and motion covers",
+    "description": "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, multi-provider popular-track tags (Deezer, ListenBrainz, optional Last.fm), mood tags from file metadata, TTML lyrics, motion covers and Wrapped listening stats.",
+    "overview": "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics, motion covers and Wrapped stats",
     "owner": "Switchlanez08",
     "category": "Metadata",
     "versions": [
+      {
+        "version": "1.2.0.0",
+        "changelog": "Added Wrapped: yearly, monthly and all-time listening stats at /CreedMusic/Wrapped/{userId} (Playback Reporting, ListenBrainz, Last.fm, Jellyfin play counts).\nPopularity now works with Deezer, ListenBrainz and Last.fm (Last.fm was selectable before but did nothing).\nStricter artist and album matching for Deezer and MusicBrainz, so wrong artists no longer get tags.\nMotion cover endpoint no longer returns stack traces; settings page dropdown fix.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Switchlanez08/Creed-Music-Server-Plugin/releases/download/v1.1.0/CreedMusicServerPlugin_1.2.0.0.zip",
+        "checksum": "ec2d58ffebd7b85287ff624b1dc68f25",
+        "timestamp": "2026-12-18T22:20:18Z"
+      },
+      {
+        "version": "1.1.0.0",
+        "changelog": "Added Wrapped: yearly, monthly and all-time listening stats at /CreedMusic/Wrapped/{userId} (Playback Reporting, ListenBrainz, Last.fm, Jellyfin play counts).\nPopularity now works with Deezer, ListenBrainz and Last.fm (Last.fm was selectable before but did nothing).\nStricter artist and album matching for Deezer and MusicBrainz, so wrong artists no longer get tags.\nMotion cover endpoint no longer returns stack traces; settings page dropdown fix.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Switchlanez08/Creed-Music-Server-Plugin/releases/download/v1.1.0/CreedMusicServerPlugin_1.2.0.0.zip",
+        "checksum": "9e27a0a3946fb35081bd07c64c9c35b4",
+        "timestamp": "2026-12-18T22:05:29Z"
+      },
       {
         "version": "1.0.0.0",
         "changelog": "Initial release",
