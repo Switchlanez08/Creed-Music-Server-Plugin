@@ -1,15 +1,18 @@
 name: "Creed Music Server Plugin"
 guid: "91f0201d-ee44-4521-af24-9498f11b2941"
-version: "1.1.0.0"
+version: "1.3.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
-overview: "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics and motion covers"
-description: "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, Last.fm TopTracks and Popular track tags, mood tags from file metadata, TTML lyrics and motion covers."
+overview: "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics, motion covers and Wrapped stats"
+description: "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, multi-provider popular-track tags (Deezer, ListenBrainz, optional Last.fm), mood tags from file metadata, TTML lyrics, motion covers and Wrapped listening stats."
 category: "Metadata"
 owner: "Switchlanez08"
-imageUrl: "https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/main/Jellyfin.Plugin.CreedMusic/thumb.png"
+imageUrl: "https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/Jellyfin.Plugin.CreedMusic/thumb.png"
 artifacts:
   - "Jellyfin.Plugin.CreedMusic.dll"
   - "TagLibSharp.dll"
 changelog: |-
-  Multi-provider popular-track tags (Deezer, ListenBrainz, Last.fm), stricter artist/album matching, Last.fm provider fix, security hardening of the motion-cover endpoint
+  Added Wrapped: yearly, monthly and all-time listening stats at /CreedMusic/Wrapped/{userId} (Playback Reporting, ListenBrainz, Last.fm, Jellyfin play counts).
+  Popularity now works with Deezer, ListenBrainz and Last.fm (Last.fm was selectable before but did nothing).
+  Stricter artist and album matching for Deezer and MusicBrainz, so wrong artists no longer get tags.
+  Motion cover endpoint no longer returns stack traces; settings page dropdown fix.
