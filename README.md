@@ -23,7 +23,7 @@ Targets Jellyfin 12.x (net10.0, ABI 12.0.0.0).
 
 1. In Jellyfin go to Dashboard > Plugins > Repositories and click **+**.
 2. Enter a name (for example `Lunar Music`) and this URL:
-   `https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/manifest.json`
+   `https://raw.githubusercontent.com/Switchlanez08/Lunar-Music-Server-Plugin/master/manifest.json`
 3. Open the **Catalog** tab, find "Lunar Music Server Plugin" under Metadata, and install it.
 4. Restart Jellyfin.
 
