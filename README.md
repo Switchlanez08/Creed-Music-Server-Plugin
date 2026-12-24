@@ -1,8 +1,8 @@
-![Creed Music Server Plugin](Plugin-Banner.jpg)
+![Lunar Music Server Plugin](Plugin-Banner.jpg)
 
-# Creed Music Server Plugin
+# Lunar Music Server Plugin
 
-A Jellyfin server plugin for the Creed Music Android app. It enriches your music library with Apple Music metadata, explicit ratings, popularity and mood tags, TTML lyrics, animated covers, and a yearly/monthly/all-time **Wrapped** listening summary.
+A Jellyfin server plugin for the Lunar Music Android app. It enriches your music library with Apple Music metadata, explicit ratings, popularity and mood tags, TTML lyrics, animated covers, and a yearly/monthly/all-time **Wrapped** listening summary.
 
 Targets Jellyfin 12.x (net10.0, ABI 12.0.0.0).
 
@@ -22,37 +22,37 @@ Targets Jellyfin 12.x (net10.0, ABI 12.0.0.0).
 ### From the plugin catalog (recommended)
 
 1. In Jellyfin go to Dashboard > Plugins > Repositories and click **+**.
-2. Enter a name (for example `Creed Music`) and this URL:
+2. Enter a name (for example `Lunar Music`) and this URL:
    `https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/manifest.json`
-3. Open the **Catalog** tab, find "Creed Music Server Plugin" under Metadata, and install it.
+3. Open the **Catalog** tab, find "Lunar Music Server Plugin" under Metadata, and install it.
 4. Restart Jellyfin.
 
 ### Manual install
 
 1. Download the latest zip from the Releases page and extract it.
-2. Stop Jellyfin and create the folder `<config>/plugins/CreedMusic_<version>/` (Docker: `/config/plugins/`).
-3. Copy the extracted files into it (`Jellyfin.Plugin.CreedMusic.dll`, `TagLibSharp.dll`, `meta.json`, `thumb.png`).
-4. Start Jellyfin. Dashboard > Plugins should show "Creed Music Server Plugin" as Active.
+2. Stop Jellyfin and create the folder `<config>/plugins/LunarMusic_<version>/` (Docker: `/config/plugins/`).
+3. Copy the extracted files into it (`Jellyfin.Plugin.LunarMusic.dll`, `TagLibSharp.dll`, `meta.json`, `thumb.png`).
+4. Start Jellyfin. Dashboard > Plugins should show "Lunar Music Server Plugin" as Active.
 
 If you used the old separate plugins (Apple Music Metadata, iTunes Advisory, Last.fm Popular Tracks, TTML Lyrics), remove them first. Running them alongside this plugin registers duplicate providers and clashing routes.
 
 ## Build
 
 ```
-dotnet publish Jellyfin.Plugin.CreedMusic/Jellyfin.Plugin.CreedMusic.csproj -c Release -o out
+dotnet publish Jellyfin.Plugin.LunarMusic/Jellyfin.Plugin.LunarMusic.csproj -c Release -o out
 ```
 
-Install `out/Jellyfin.Plugin.CreedMusic.dll` and `out/TagLibSharp.dll`, plus `meta.json` and `thumb.png` from the `Jellyfin.Plugin.CreedMusic` folder.
+Install `out/Jellyfin.Plugin.LunarMusic.dll` and `out/TagLibSharp.dll`, plus `meta.json` and `thumb.png` from the `Jellyfin.Plugin.LunarMusic` folder.
 
 ## Setup
 
-1. **Settings**: Dashboard > Plugins > Creed Music Server Plugin. All options are on that one page.
+1. **Settings**: Dashboard > Plugins > Lunar Music Server Plugin. All options are on that one page.
 2. **Metadata provider**: Dashboard > Libraries > your music library > Manage library > Metadata downloaders. Tick "Apple Music" for Artists and Albums (and for a Music Videos library), and move it above other downloaders such as TheAudioDB.
 3. **Popularity sources** (optional): choose a primary source and two fallbacks. Last.fm needs an API key from <https://www.last.fm/api/account/create>; it is skipped automatically if the key is blank.
 
 ## Scheduled tasks
 
-Find these under Dashboard > Scheduled Tasks > "Creed Music Server Plugin".
+Find these under Dashboard > Scheduled Tasks > "Lunar Music Server Plugin".
 
 | Task | What it does |
 | --- | --- |
@@ -69,7 +69,7 @@ Mood tags and the explicit rating (including the album roll-up) also run automat
 
 ## Wrapped
 
-`GET /CreedMusic/Wrapped/{userId}`
+`GET /LunarMusic/Wrapped/{userId}`
 
 | Parameter | Meaning |
 | --- | --- |
@@ -100,7 +100,7 @@ Results are cached under `<data>/creed-music/wrapped-cache/`: finished years and
 - **Explicit ratings**: lock the Parental Rating field on an item to stop the plugin changing it. For parental-control limits to work, set the explicit rating to one Jellyfin ranks (for example `R` or `TV-MA`) rather than the free-text "Explicit".
 - **Artist From/Born tags**: an artist that already has them is skipped on normal refreshes. Use Refresh Metadata > "Replace all metadata" to read them again.
 - **NotSupported status**: the Jellyfin.Controller / Jellyfin.Model version in the `.csproj` is newer than your server. Pin it to your server's version.
-- **Missing descriptions**: Apple descriptions come from Apple's web pages, which can change. Open Dashboard > Logs and search for "AppleMusicMeta" or "Creed Music"; each miss logs why. Make sure "Apple Music" is ticked and ordered above other downloaders. You can also enable "Save fetched Apple Music pages" in settings, refresh one item, and look in `<data>/apple-music-debug/`.
+- **Missing descriptions**: Apple descriptions come from Apple's web pages, which can change. Open Dashboard > Logs and search for "AppleMusicMeta" or "Lunar Music"; each miss logs why. Make sure "Apple Music" is ticked and ordered above other downloaders. You can also enable "Save fetched Apple Music pages" in settings, refresh one item, and look in `<data>/apple-music-debug/`.
 
 ## Releasing (maintainers)
 

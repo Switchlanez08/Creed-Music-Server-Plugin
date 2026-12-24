@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 import yaml
 
 version, tag, repo = sys.argv[1:4]
-project = "Jellyfin.Plugin.CreedMusic"
+project = "Jellyfin.Plugin.LunarMusic"
 
 with open("build.yaml", encoding="utf-8") as f:
     build = yaml.safe_load(f)
@@ -26,7 +26,7 @@ meta["version"] = version
 meta["timestamp"] = now
 
 os.makedirs("dist", exist_ok=True)
-zip_name = f"CreedMusic_{version}.zip"
+zip_name = f"LunarMusicServerPlugin_{version}.zip"
 zip_path = os.path.join("dist", zip_name)
 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
     for artifact in build["artifacts"]:

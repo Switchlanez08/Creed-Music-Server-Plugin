@@ -34,7 +34,7 @@ jobs:
 
       - name: Build
         run: >
-          dotnet publish Jellyfin.Plugin.CreedMusic/Jellyfin.Plugin.CreedMusic.csproj
+          dotnet publish Jellyfin.Plugin.LunarMusic/Jellyfin.Plugin.LunarMusic.csproj
           -c Release -o out
           -p:Version=${{ steps.ver.outputs.version }}
           -p:AssemblyVersion=${{ steps.ver.outputs.version }}
@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --title "Creed Music Server Plugin $GITHUB_REF_NAME" \
+            --title "Lunar Music $GITHUB_REF_NAME" \
             --notes-file release-notes.md
 
       - name: Commit manifest.json to the default branch

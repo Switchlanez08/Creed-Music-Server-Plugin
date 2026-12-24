@@ -1,7 +1,7 @@
 [
   {
     "guid": "91f0201d-ee44-4521-af24-9498f11b2941",
-    "name": "Creed Music Server Plugin",
+    "name": "Lunar Music Server Plugin",
     "description": "Apple Music metadata (bios, album descriptions, music videos, Essential albums and From/Born tags), iTunes advisory to Parental Rating, multi-provider popular-track tags (Deezer, ListenBrainz, optional Last.fm), mood tags from file metadata, TTML lyrics, motion covers and Wrapped listening stats.",
     "overview": "Apple Music metadata, explicit ratings, popular-track tags, mood tags, TTML lyrics, motion covers and Wrapped stats",
     "owner": "Switchlanez08",
@@ -32,6 +32,6 @@
         "timestamp": "2026-12-12T01:40:32Z"
       }
     ],
-    "imageUrl": "https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/Jellyfin.Plugin.CreedMusic/thumb.png"
+    "imageUrl": "https://raw.githubusercontent.com/Switchlanez08/Creed-Music-Server-Plugin/master/Jellyfin.Plugin.LunarMusic/thumb.png"
   }
 ]
